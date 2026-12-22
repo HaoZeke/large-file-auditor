@@ -4,6 +4,7 @@ import * as github from "@actions/github";
 import * as path from "path";
 import * as fs from "fs/promises"; // Use promises for async file operations
 import * as os from "os";
+import { getFilterRepo } from "./filter-repo";
 
 interface LargeFileDetail {
   path?: string; // May not always be unique or available directly for all historical blobs
@@ -13,7 +14,7 @@ interface LargeFileDetail {
 }
 
 export async function run(): Promise<void> {
-  let mirrorRepoPathForCleanup: string | undefined;
+  const temporaryPaths: string[] = [];
   try {
     // 1. Get Inputs
     const fileSizeThresholdInput: string = core.getInput(
@@ -21,8 +22,9 @@ export async function run(): Promise<void> {
       { required: true },
     );
     const githubToken: string | undefined = core.getInput("github-token");
-    // TODO(rg): Lets handle the version check later..
-    // const gfrVersionInput: string = core.getInput('git-filter-repo-version') || 'latest';
+    const filterRepoVersion: string = core.getInput("git-filter-repo-version", {
+      required: true,
+    });
 
     core.info(`File size threshold: ${fileSizeThresholdInput}`);
     const thresholdBytes = parseSizeToBytes(fileSizeThresholdInput);
@@ -34,55 +36,36 @@ export async function run(): Promise<void> {
     }
     core.info(`Threshold in bytes: ${thresholdBytes}`);
 
-    // 2. Install git-filter-repo (using pip)
-    // Runners usually have Python 3. Ensure pip is available.
-    core.info("Ensuring git-filter-repo is installed...");
-    try {
-      // First, check if it's already available and works
-      await exec.exec("git-filter-repo", ["--version"], { silent: true });
-      core.info("git-filter-repo found in PATH.");
-    } catch (e) {
-      core.info(
-        "git-filter-repo not found in PATH, attempting to install via pip...",
-      );
-      // On GitHub runners, python3-pip should be available.
-      // The user of the action can use actions/setup-python if a specific python/pip is needed.
-      await exec.exec("pip3", ["install", "git-filter-repo"]); // or 'pip'
-      // Verify installation
-      await exec.exec("git-filter-repo", ["--version"]);
-      core.info("git-filter-repo installed successfully via pip.");
-    }
+    // 2. Get the requested release of git-filter-repo
+    const toolPath = await fs.mkdtemp(
+      path.join(os.tmpdir(), "git-filter-repo-"),
+    );
+    temporaryPaths.push(toolPath);
+    const filterRepo = await getFilterRepo(filterRepoVersion, toolPath);
+    core.setOutput("git-filter-repo-version", filterRepoVersion);
 
     // 3. Prepare for analysis - Create a mirror clone
     const originalRepoPath = process.cwd();
     const uniqueId = Math.random().toString(36).substring(2, 10); // Create a unique name for the mirror
     const mirrorRepoDir = `mirror-repo-${uniqueId}.git`;
-    const localMirrorRepoPath = path.join(os.tmpdir(), mirrorRepoDir); // Use a local const for clarity within try
-    mirrorRepoPathForCleanup = localMirrorRepoPath; // Assign to the outer scope variable
+    const mirrorRepoPath = path.join(os.tmpdir(), mirrorRepoDir);
+    temporaryPaths.push(mirrorRepoPath);
 
-    core.info(`Creating mirror clone at ${mirrorRepoPathForCleanup}`);
-    await exec.exec(
-      "git",
-      ["clone", "--mirror", ".", mirrorRepoPathForCleanup],
-      {
-        cwd: originalRepoPath,
-      },
-    );
+    core.info(`Creating mirror clone at ${mirrorRepoPath}`);
+    await exec.exec("git", ["clone", "--mirror", ".", mirrorRepoPath], {
+      cwd: originalRepoPath,
+    });
 
     // 4. Run git-filter-repo --analyze
     core.info("Running git-filter-repo --analyze...");
-    const analysisPath = path.join(
-      mirrorRepoPathForCleanup,
-      "filter-repo",
-      "analysis",
-    );
+    const analysisPath = path.join(mirrorRepoPath, "filter-repo", "analysis");
     try {
       // Ensure the base 'filter-repo' directory for analysis doesn't exist from a prior failed run in the same temp dir
       // This is less likely with unique mirror paths but good for robustness.
       // await fs.rm(path.join(mirrorRepoPath, 'filter-repo'), { recursive: true, force: true });
 
-      await exec.exec("git-filter-repo", ["--analyze"], {
-        cwd: mirrorRepoPathForCleanup,
+      await exec.exec(filterRepo.command, [...filterRepo.args, "--analyze"], {
+        cwd: mirrorRepoPath,
       });
     } catch (error: any) {
       core.setFailed(
@@ -203,18 +186,16 @@ export async function run(): Promise<void> {
       core.setFailed(String(error));
     }
   } finally {
-    // 7. Clean up mirror repo
-    if (mirrorRepoPathForCleanup) {
-      core.info(`Cleaning up ${mirrorRepoPathForCleanup}`);
+    // 7. Clean up the installed tool and the mirror repo
+    for (const temporaryPath of temporaryPaths) {
+      core.info(`Cleaning up ${temporaryPath}`);
       try {
-        await fs.rm(mirrorRepoPathForCleanup, { recursive: true, force: true });
+        await fs.rm(temporaryPath, { recursive: true, force: true });
       } catch (cleanupError: any) {
         core.warning(
-          `Failed to cleanup mirror repository ${mirrorRepoPathForCleanup}: ${cleanupError.message}`,
+          `Failed to clean up ${temporaryPath}: ${cleanupError.message}`,
         );
       }
-    } else {
-      core.info("No mirror repository path was set for cleanup.");
     }
   }
 }
