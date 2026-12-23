@@ -8,7 +8,7 @@ inputs:
     required: true
     default: '1M'
   git-filter-repo-version:
-    description: 'Version of git-filter-repo to install.'
+    description: 'Exact release of git-filter-repo to run. It is installed from PyPI unless it is already on PATH.'
     required: false
     default: '2.47.0'
   github-token:
@@ -20,6 +20,8 @@ outputs:
     description: 'A boolean indicating if large files were found (true/false).'
   large-files-list: # More structured output
     description: 'A JSON string array of detected large files with details (path, size, blob SHA).'
+  git-filter-repo-version:
+    description: 'The release of git-filter-repo that ran.'
 
 runs:
   using: 'node20' # Or node16

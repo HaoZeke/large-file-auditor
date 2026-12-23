@@ -63,6 +63,7 @@ describe("large-file-auditor action (run.ts)", () => {
   let mathRandomSpy: MockInstance;
 
   const DEFAULT_MOCK_THRESHOLD = "1M";
+  const MOCK_TOOL_DIR = path.join(MOCK_TEMP_DIR, "git-filter-repo-abc123");
   // MOCK_UNIQUE_ID is not used in getExpectedMirrorPath, Math.random is spied upon directly
 
   beforeEach(() => {
@@ -84,11 +85,19 @@ describe("large-file-auditor action (run.ts)", () => {
 
     getInputMock.mockImplementation((name: string): string => {
       if (name === "file-size-threshold") return DEFAULT_MOCK_THRESHOLD;
+      if (name === "git-filter-repo-version") return "2.47.0";
       if (name === "github-token") return "";
       return "";
     });
 
     mockedExec.exec.mockResolvedValue(0); // Default for most exec calls
+    // git-filter-repo 2.47.0 is on PATH
+    mockedExec.getExecOutput.mockResolvedValue({
+      exitCode: 0,
+      stdout: "a40bce548d2c\n",
+      stderr: "",
+    });
+    mockedFs.mkdtemp.mockImplementation(async (prefix) => `${prefix}abc123`);
     mockedFs.readdir.mockResolvedValue(["blob-shas-and-paths.txt"]);
     mockedFs.readFile.mockResolvedValue(
       "===\nFormat:\n" +
@@ -118,10 +127,12 @@ describe("large-file-auditor action (run.ts)", () => {
     expect(getInputMock).toHaveBeenCalledWith("file-size-threshold", {
       required: true,
     });
-    expect(mockedExec.exec).toHaveBeenCalledWith(
-      "git-filter-repo",
-      ["--version"],
-      { silent: true },
+    expect(getInputMock).toHaveBeenCalledWith("git-filter-repo-version", {
+      required: true,
+    });
+    expect(setOutputMock).toHaveBeenCalledWith(
+      "git-filter-repo-version",
+      "2.47.0",
     );
     expect(mockedExec.exec).toHaveBeenCalledWith(
       "git",
@@ -158,41 +169,44 @@ describe("large-file-auditor action (run.ts)", () => {
   });
 
   // Add other tests here as previously defined
-  it("should attempt to install git-filter-repo via pip if not found in PATH", async () => {
-    mockedExec.exec
-      .mockImplementationOnce(async (command, args) => {
-        // First call for git-filter-repo --version
-        if (command === "git-filter-repo" && args?.includes("--version")) {
-          throw new Error("Not found"); // Simulate not found by throwing
-        }
-        return 0;
-      })
-      .mockResolvedValue(0); // Subsequent calls succeed
+  it("should analyze with the git-filter-repo it installs when PATH has another release", async () => {
+    mockedExec.getExecOutput.mockImplementation(async (command) => ({
+      exitCode: 0,
+      stdout:
+        command === "git-filter-repo" ? "ae71fad1d03f\n" : "a40bce548d2c\n",
+      stderr: "",
+    }));
 
     await run();
 
-    const expectedMirrorRepoPath = getExpectedMirrorPath();
-
     expect(mockedExec.exec).toHaveBeenCalledWith(
-      "git-filter-repo",
-      ["--version"],
-      { silent: true },
+      "python3",
+      [path.join(MOCK_TOOL_DIR, "git_filter_repo.py"), "--analyze"],
+      { cwd: getExpectedMirrorPath() },
     );
-    expect(infoMock).toHaveBeenCalledWith(
-      "git-filter-repo not found in PATH, attempting to install via pip...",
+    expect(setFailedMock).not.toHaveBeenCalled();
+    expect(mockedFs.rm).toHaveBeenCalledWith(MOCK_TOOL_DIR, {
+      recursive: true,
+      force: true,
+    });
+  });
+
+  it("should fail and clean up when git-filter-repo cannot be installed", async () => {
+    mockedExec.getExecOutput.mockImplementation(async (command, args) => {
+      if (command === "git-filter-repo") throw new Error("Not found");
+      if (args?.includes("install")) {
+        return { exitCode: 1, stdout: "", stderr: "ERROR: no network\n" };
+      }
+      return { exitCode: 0, stdout: "pip 24.0", stderr: "" };
+    });
+
+    await run();
+
+    expect(setFailedMock).toHaveBeenCalledWith(
+      "Could not install git-filter-repo 2.47.0:\nERROR: no network",
     );
-    expect(mockedExec.exec).toHaveBeenCalledWith("pip3", [
-      "install",
-      "git-filter-repo",
-    ]);
-    // The second call to git-filter-repo --version after install attempt
-    expect(mockedExec.exec).toHaveBeenCalledWith("git-filter-repo", [
-      "--version",
-    ]);
-    expect(infoMock).toHaveBeenCalledWith(
-      "git-filter-repo installed successfully via pip.",
-    );
-    expect(mockedFs.rm).toHaveBeenCalledWith(expectedMirrorRepoPath, {
+    expect(mockedExec.exec).not.toHaveBeenCalled();
+    expect(mockedFs.rm).toHaveBeenCalledWith(MOCK_TOOL_DIR, {
       recursive: true,
       force: true,
     });
@@ -202,10 +216,6 @@ describe("large-file-auditor action (run.ts)", () => {
     mockedExec.exec.mockImplementation(async (command, args) => {
       if (command === "git-filter-repo" && args?.includes("--analyze")) {
         throw new Error("GFRA analyze failed");
-      }
-      // For "git-filter-repo --version" to succeed:
-      if (command === "git-filter-repo" && args?.includes("--version")) {
-        return 0;
       }
       // For "git clone" to succeed:
       if (command === "git" && args?.includes("clone")) {
@@ -254,6 +264,7 @@ describe("large-file-auditor action (run.ts)", () => {
   it("should correctly parse file size threshold with various units", async () => {
     getInputMock.mockImplementation((name: string): string => {
       if (name === "file-size-threshold") return "2K";
+      if (name === "git-filter-repo-version") return "2.47.0";
       return "";
     });
     await run(); // First run with 2K
@@ -264,6 +275,7 @@ describe("large-file-auditor action (run.ts)", () => {
 
     getInputMock.mockImplementation((name: string): string => {
       if (name === "file-size-threshold") return "3G";
+      if (name === "git-filter-repo-version") return "2.47.0";
       return "";
     });
     await run(); // Second run with 3G
@@ -287,10 +299,6 @@ describe("large-file-auditor action (run.ts)", () => {
   it("should clean up even if an error occurs mid-process before analysis", async () => {
     mockedExec.exec.mockImplementation(async (command, args) => {
       if (command === "git" && args?.includes("clone")) {
-        return 0;
-      }
-      if (command === "git-filter-repo" && args?.includes("--version")) {
-        // For initial check and potential re-check
         return 0;
       }
       // Make a specific command fail after clone, but before real analysis actions
