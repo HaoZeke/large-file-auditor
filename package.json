@@ -2,7 +2,7 @@
   "name": "large-file-auditor",
   "type": "module",
   "private": true,
-  "description": "A template for creating GitHub Actions",
+  "description": "GitHub Action that finds large files anywhere in the history of a repository",
   "author": {
     "name": "HaoZeke",
     "email": "HaoZeke@yandex.com"

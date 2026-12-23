@@ -1,5 +1,5 @@
 name: 'Large File Auditor'
-description: 'Checks for files exceeding a size threshold using git-filter-repo analysis and flags the commit.'
+description: 'Fails when the history of a repository holds a file above a size threshold, and reports its blob, path and size.'
 author: 'Rohit Goswami'
 
 inputs:

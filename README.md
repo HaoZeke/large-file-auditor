@@ -1,6 +1,9 @@
 # Large File Auditor
 
-Ensures no large files sneak in, and pin-points the incriminating commit.
+Fails a workflow when a file above a size limit is anywhere in the history of a
+repository, also when a later commit deleted it. The report names the blob, the
+paths it had, and its size. It does not search for the commits;
+`git log --all --find-object=<blob>` lists those that added or removed a blob.
 
 ## Action
 
@@ -38,7 +41,7 @@ pnpm install
 The template contains the following scripts:
 
 - `build` - Build for production
-- `release` - Generate changelog and npm publish
+- `release` - Test, build, write the changelog, tag and push
 - `lint` - Checks your code for any linting errors
 - `test` - Run all tests; they install git-filter-repo from PyPI, so they need Python 3 with pip and network access
 - `test:watch` - Run all tests with watch mode
@@ -48,4 +51,4 @@ The template contains the following scripts:
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE.md).
