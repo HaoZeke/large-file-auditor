@@ -24,7 +24,7 @@ outputs:
     description: 'The release of git-filter-repo that ran.'
 
 runs:
-  using: 'node20' # Or node16
+  using: 'node24'
   main: 'dist/index.js'
 
 branding:

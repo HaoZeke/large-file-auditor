@@ -8,7 +8,7 @@ paths it had, and its size. It does not search for the commits;
 ## Action
 
 ```yaml
-- uses: actions/checkout@v4
+- uses: actions/checkout@v7
   with:
     fetch-depth: 0 # audit the whole history
 - uses: HaoZeke/large-file-auditor@main
