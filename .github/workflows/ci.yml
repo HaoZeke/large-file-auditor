@@ -4,34 +4,46 @@ on:
   push:
     branches:
       - main
+      - develop
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   main:
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - run: git config --global core.autocrlf false
 
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
+      # The major version of Node.js that action.yml asks for.
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 24
 
+      # An older pnpm ignores pnpm-lock.yaml and resolves newer dependencies.
       - name: Install dependencies
-        uses: pnpm/action-setup@v2
+        uses: pnpm/action-setup@v6
         with:
-          version: 8
+          version: 9.15.9
           run_install: true
 
       - name: Build
         run: pnpm build
+
+      # Workflows run the committed bundle, not the sources.
+      - name: Compare the committed bundle with the build
+        if: runner.os == 'Linux'
+        run: git diff --exit-code -- dist
 
       - name: Lint
         run: pnpm lint
