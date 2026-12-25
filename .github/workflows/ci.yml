@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - develop
+      - "land/**"
   pull_request:
 
 permissions:
@@ -42,8 +43,16 @@ jobs:
 
       # Workflows run the committed bundle, not the sources.
       - name: Compare the committed bundle with the build
+        id: bundle
         if: runner.os == 'Linux'
-        run: git diff --exit-code -- dist
+        run: git diff --exit-code --stat -- dist
+
+      - name: Offer the bundle that belongs to the sources
+        if: ${{ failure() && steps.bundle.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist
 
       - name: Lint
         run: pnpm lint
