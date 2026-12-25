@@ -17,6 +17,12 @@ paths it had, and its size. It does not search for the commits;
     git-filter-repo-version: 2.47.0
 ```
 
+A large file that has to stay in the history goes into
+`.github/large-blobs.txt`, one on a line: the SHA of its blob from the report,
+and after it any text, such as the path. The action skips these blobs and no
+others, so a new version of the same file still fails. The input `known-blobs`
+names another file.
+
 The action runs [git-filter-repo](https://github.com/newren/git-filter-repo) at
 exactly the release in `git-filter-repo-version`. It uses the copy on `PATH`
 when that copy is the requested release. Otherwise it installs the release from

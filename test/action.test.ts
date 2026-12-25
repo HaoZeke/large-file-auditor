@@ -177,6 +177,30 @@ describe("the bundled action", () => {
     INSTALL_TIMEOUT,
   );
 
+  it(
+    "skips the blobs that the repository names, and no others",
+    async () => {
+      const known = join(workspace, "large-blobs.txt");
+      const inputs = {
+        "file-size-threshold": "1M",
+        "git-filter-repo-version": "2.47.0",
+        "known-blobs": known,
+      };
+
+      await writeFile(known, `# Weights\n${blobSha} weights.bin\n`);
+      expect((await runAction(inputs)).status).toBe(0);
+
+      await writeFile(known, `# ${blobSha}\n${"0".repeat(40)} weights.bin\n`);
+      const { status, stdout } = await runAction(inputs);
+      expect(stdout).toContain(`goes into ${known}, by its SHA`);
+      expect(status).toBe(1);
+
+      await rm(known);
+      expect((await runAction(inputs)).status).toBe(1);
+    },
+    INSTALL_TIMEOUT,
+  );
+
   it("fails for a version it does not know and names those it does", async () => {
     const { status, stdout, outputs } = await runAction({
       "file-size-threshold": "1M",

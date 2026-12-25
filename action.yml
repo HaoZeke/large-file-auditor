@@ -11,6 +11,10 @@ inputs:
     description: 'Exact release of git-filter-repo to run. It is installed from PyPI unless it is already on PATH.'
     required: false
     default: '2.47.0'
+  known-blobs:
+    description: 'File that names blobs which have to stay in the history: one SHA on a line, and after it any text. They are not reported.'
+    required: false
+    default: '.github/large-blobs.txt'
   github-token:
     description: 'GitHub token to post comments on PRs if large files are found. Not required if only failing the action.'
     required: false

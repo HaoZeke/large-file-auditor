@@ -13,6 +13,17 @@ interface LargeFileDetail {
   sizeHuman: string;
 }
 
+/** The object names that begin a line of `file`. Without such a file no blob is known. */
+async function readKnownBlobs(file: string): Promise<Set<string>> {
+  let text = "";
+  try {
+    if (file) text = await fs.readFile(file, "utf-8");
+  } catch (error: any) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  return new Set(text.match(/^[0-9a-f]{40}\b/gm));
+}
+
 export async function run(): Promise<void> {
   const temporaryPaths: string[] = [];
   try {
@@ -25,6 +36,8 @@ export async function run(): Promise<void> {
     const filterRepoVersion: string = core.getInput("git-filter-repo-version", {
       required: true,
     });
+    const knownBlobsFile: string = core.getInput("known-blobs");
+    const knownBlobs = await readKnownBlobs(knownBlobsFile);
 
     core.info(`File size threshold: ${fileSizeThresholdInput}`);
     const thresholdBytes = parseSizeToBytes(fileSizeThresholdInput);
@@ -129,7 +142,7 @@ export async function run(): Promise<void> {
         // match[3] is packed size, we ignore it
         const filePath = match[4].trim(); // The rest of the line is the path
 
-        if (unpackedSizeBytes >= thresholdBytes) {
+        if (unpackedSizeBytes >= thresholdBytes && !knownBlobs.has(blobSha)) {
           detectedLargeFiles.push({
             path: filePath, // Path is now directly available
             blobSha: blobSha,
@@ -154,6 +167,9 @@ export async function run(): Promise<void> {
         errorMessage += `  Size: ${file.sizeHuman}\n`;
       });
       errorMessage += `\nPlease remove these files from the commit history using git filter-repo locally, then force-push the cleaned branch.`;
+      if (knownBlobsFile) {
+        errorMessage += `\nA blob that has to stay in the history goes into ${knownBlobsFile}, by its SHA.`;
+      }
       errorMessage += `\nGet the right commits by git log --all --find-object=$BLOBID`;
       errorMessage += `\nConsult the git-filter-repo documentation: https://github.com/newren/git-filter-repo`;
 
