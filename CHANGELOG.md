@@ -1,6 +1,16 @@
 # Changelog
 
 
+## v0.3.0 (2026-12-25)
+
+### Features
+
+- A repository can name the large files that have to stay in its history. The
+  file `.github/large-blobs.txt` lists them by the SHA of their blob, one on a
+  line, and the action skips these and no others. The input `known-blobs` names
+  another file.
+
+
 ## v0.2.0 (2026-12-22)
 
 ### Features

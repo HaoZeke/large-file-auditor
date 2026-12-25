@@ -11,7 +11,7 @@ paths it had, and its size. It does not search for the commits;
 - uses: actions/checkout@v7
   with:
     fetch-depth: 0 # audit the whole history
-- uses: HaoZeke/large-file-auditor@v0.2.0
+- uses: HaoZeke/large-file-auditor@v0.3.0
   with:
     file-size-threshold: 1M
     git-filter-repo-version: 2.47.0
